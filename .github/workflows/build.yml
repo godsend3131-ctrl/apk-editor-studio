@@ -6,7 +6,18 @@ on:
       - "**"
     tags:
       - "v*"
+    paths:
+      - ".github/workflows/**"
+      - "src/**"
+      - "scripts/**"
+      - "dist/**"
+      - "CMakeLists.txt"
+      - "VERSION"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
