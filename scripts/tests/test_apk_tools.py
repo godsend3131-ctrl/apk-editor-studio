@@ -5,29 +5,35 @@ import hashlib
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "dist" / "all" / "tools"
-ZIPALIGN = ROOT / "dist" / "linux" / "bin" / "zipalign"
+if sys.platform == "win32":
+    ZIPALIGN = ROOT / "dist" / "windows" / "tools" / "zipalign.exe"
+elif sys.platform == "darwin":
+    ZIPALIGN = ROOT / "dist" / "macos" / "app" / "Contents" / "MacOS" / "zipalign"
+else:
+    ZIPALIGN = ROOT / "dist" / "linux" / "bin" / "zipalign"
 APKTOOL = TOOLS / "apktool.jar"
 APKSIGNER = TOOLS / "apksigner.jar"
 DEMO_KEYSTORE = TOOLS / "demo.jks"
 
 FIXTURE_URL = (
-    "https://raw.githubusercontent.com/iBotPeaches/Apktool/main/"
+    "https://raw.githubusercontent.com/iBotPeaches/Apktool/v3.0.3/"
     "brut.apktool/apktool-lib/src/test/resources/issue1730/issue1730.apk"
 )
 FIXTURE_SHA256 = "7edc3946893ee7c7d4798fba089aabfd9b0e8adb00a277d9aaf27bc1de32aa77"
 
 
-def run(command, env=None):
+def run(command, env=None, allow_failure=False):
     result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, check=False)
     print("$ " + " ".join(map(str, command)))
     print(result.stdout)
-    if result.returncode:
+    if result.returncode and not allow_failure:
         raise RuntimeError("Command failed with exit code {}".format(result.returncode))
     return result.stdout
 
@@ -40,10 +46,10 @@ def main():
     version = run(["java", "-jar", str(APKTOOL), "-version"]).strip()
     if version != "3.0.3":
         raise RuntimeError("Unexpected Apktool version: {}".format(version))
-    decode_help = run(["java", "-jar", str(APKTOOL), "decode", "--help"])
+    decode_help = run(["java", "-jar", str(APKTOOL), "decode"], allow_failure=True)
     if "--all-src" not in decode_help:
         raise RuntimeError("Apktool 3 decode help does not expose --all-src")
-    build_help = run(["java", "-jar", str(APKTOOL), "build", "--help"])
+    build_help = run(["java", "-jar", str(APKTOOL), "build"], allow_failure=True)
     if "--debuggable" not in build_help:
         raise RuntimeError("Apktool 3 build help does not expose --debuggable")
 
