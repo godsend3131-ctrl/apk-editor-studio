@@ -34,8 +34,18 @@ permissions:
 
 jobs:
   test-apk-tools:
-    name: APK Toolchain Smoke Tests
-    runs-on: ubuntu-22.04
+    name: APK Toolchain Smoke Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            python: python3
+          - os: windows-2022
+            python: python
+          - os: macos-15-intel
+            python: python3
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v4
@@ -49,17 +59,19 @@ jobs:
         with:
           python-version: "3.11"
       - name: Download Tools
-        run: python3 scripts/download.py
+        run: ${{ matrix.python }} scripts/download.py
       - name: Verify Apktool
         run: |
           java -jar dist/all/tools/apktool.jar -version
           java -jar dist/all/tools/apksigner.jar --version
-      - name: Run APK alignment and signing smoke tests
-        run: python3 scripts/tests/test_apk_tools.py
+      - name: Run APK decode/build/align/sign smoke tests
+        run: ${{ matrix.python }} scripts/tests/test_apk_tools.py
 
   build-windows-msi:
     name: Windows Build (MSI)
-    runs-on: windows-latest
+    # Qt 5.15.2 uses stdext checked iterators removed in MSVC 14.51.
+    # Pin to the Windows 2022 / Visual Studio 2022 runner until Qt is upgraded.
+    runs-on: windows-2022
     steps:
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
@@ -187,7 +199,8 @@ jobs:
 
   build-macos:
     name: macOS Build (APP, DMG)
-    runs-on: macos-15
+    # Qt 5.15.2's clang_64 kit is x86_64; macos-15 now targets Apple Silicon.
+    runs-on: macos-15-intel
     steps:
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
