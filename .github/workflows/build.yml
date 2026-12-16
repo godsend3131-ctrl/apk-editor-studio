@@ -13,6 +13,16 @@ on:
       - "dist/**"
       - "CMakeLists.txt"
       - "VERSION"
+  pull_request:
+    branches:
+      - "1.8.0"
+    paths:
+      - ".github/workflows/**"
+      - "src/**"
+      - "scripts/**"
+      - "dist/**"
+      - "CMakeLists.txt"
+      - "VERSION"
   workflow_dispatch:
 
 concurrency:
