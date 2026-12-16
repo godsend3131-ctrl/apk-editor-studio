@@ -1,62 +1,81 @@
-# HANDOFF — APK Editor Studio hardening
+# HANDOFF — APK Editor Studio
 
 ## Project
 - Repository: https://github.com/godsend3131-ctrl/apk-editor-studio
 - Upstream: https://github.com/kefir500/apk-editor-studio
-- Default branch at audit start: `1.8.0`
-- Working branch: `agent/apktool-signing-hardening`
-- Purpose: maintain APK Editor Studio, update official Apktool integration, harden APK signing/verification, fix defects, and produce verifiable builds.
+- Baseline branch: 1.8.0
+- Working branch: agent/apktool-signing-hardening
+- Baseline VERSION file: 1.7.2
+- Goal: maintain APK Editor Studio, update official Apktool, harden APK signing and verification, fix defects, and produce verifiable platform builds.
 
-## Current state (verified)
-- Repository is a public GPL-3.0 fork; connected owner account has admin/push access.
-- Baseline version file: `1.7.2` (the branch name is `1.8.0`).
-- C++11 / Qt 5 application, CMake >= 3.20.
-- Existing build workflow: `.github/workflows/build.yml`; Windows MSI+ZIP, Linux AppImage, macOS APP/DMG.
-- `scripts/download.py` pins Apktool 2.11.0 from Bitbucket and Android Build Tools 33.0.1.
-- `src/tools/apksigner.cpp` passes keystore/key passwords as `pass:<secret>` process arguments.
-- Signature verification currently recognizes v1/v2/v3 only; no v4/.idsig reporting.
-- `src/tools/zipalign.cpp` deletes the original APK before checking that the aligned temp file can be renamed.
-- Workflow currently publishes all platform packages to the public `development` prerelease on every push. This must be changed before CI is triggered from this work branch to avoid unintended public release updates.
-- No local checkout/build/test has been executed in this session. GitHub API source inspection is not equivalent to compiling or runtime testing.
+## Current state
+- Public GPL-3.0 C++/Qt application using CMake.
+- Connected owner account has admin and push permission.
+- No local checkout, Qt SDK, compiler or GUI runtime is available in this session; use GitHub Actions for builds and record that limitation.
+- No successful build, installation test or full APK round-trip has been confirmed yet.
 
 ## Roadmap
-1. Baseline inventory: inspect project files, build scripts, packaging, tool integration, signer UI, settings, and upstream changes.
-2. Toolchain: update Apktool from official iBotPeaches releases; validate CLI compatibility and retain a documented compatible version strategy. Refresh Android Build Tools/ADB with reproducible versioned downloads and integrity checks where feasible.
-3. Signing/security: remove passwords from process arguments; ensure temporary secret handling; validate keystore input; preserve original APK on alignment/signing failures; verify output after signing; support/report v4 only if apksigner toolchain and workflow support it.
-4. Reliability: inspect process lifecycle/error handling, file replacement, temp cleanup, paths, and malformed inputs.
-5. CI/release: separate build artifacts from public release publishing; build all supported platforms; retain logs and artifacts; publish only on an explicit version tag.
-6. QA: compile, run available automated tests, validate downloaded tools, test decode/build/sign/verify/align workflows with test fixtures, and perform regression checks.
-7. Docs/release: update README/compilation docs, version/changelog, PROJECT_STATUS.md, HANDOFF.md; create validated release artifacts if possible.
+1. Audit architecture, build scripts, tool integrations, updater, signing, packaging and upstream changes.
+2. Upgrade Apktool and Android SDK Build Tools; validate command compatibility and verify downloads.
+3. Harden keystore/key password handling, APK signing, v1-v4 verification and sidecar handling.
+4. Make zipalign and file replacement failure-safe; audit process lifecycle and temporary-file cleanup.
+5. Repair CI and release workflow; branch pushes must not publish public releases, only explicit version tags may do so.
+6. Build all supported platforms and run toolchain smoke tests.
+7. Test a real APK decode/edit/build/align/sign/verify cycle and regressions.
+8. Update documentation/version/changelog and publish only verified release artifacts.
 
-## Completed
-- Created isolated working branch from `1.8.0`.
-- Audited repository metadata, root layout, CMake configuration, compilation guide, CI workflow, Apktool wrapper, signer wrapper, keystore selection, keytool, and zipalign.
-- Confirmed upstream official Apktool releases page currently shows v3.0.2 as latest; major-version compatibility must be checked before adoption.
+## Changes committed on working branch
+- scripts/download.py: official Apktool 3.0.3 download with SHA-256 validation; Android SDK Build Tools 37.0.0 with official per-platform archive names and SHA-1 checksums; ZIP integrity and required-file checks; platform tools download.
+- src/base/apktoolupdateinfo.cpp/.h: latest stable Apktool release fetched from the official GitHub Releases API; validates asset name, URL, and SHA-256 digest.
+- src/base/updateitemsmodel.cpp: separates application update metadata from official Apktool release metadata.
+- src/windows/downloader.cpp/.h: optional SHA-256 verification and atomic file saving through QSaveFile.
+- src/tools/apktool.cpp: version-aware CLI options for Apktool 2.x and 3.x; AAPT1 omitted for v3; --debuggable and --all-src used for v3.
+- src/windows/optionsdialog.cpp: disables AAPT1 selection for Apktool 3.
+- src/tools/apksigner.cpp/.h: password values no longer appear in process arguments; temporary password files; v4 signing for bundled apksigner; post-sign verification; v1-v4 scheme reporting.
+- src/tools/keytool.cpp: keytool passwords passed through process-specific environment sources instead of command-line arguments.
+- src/base/process.cpp/.h: supports process-specific QProcessEnvironment.
+- src/tools/zipalign.cpp: aligns to a temporary file and uses QSaveFile for failure-safe replacement.
+- src/windows/signatureviewer.cpp: v4 signature status displayed, including .idsig.
+- .github/workflows/build.yml: feature branch builds upload workflow artifacts; public releases are restricted to version tags; added toolchain smoke-test job and artifact retention.
+- scripts/tests/test_apk_tools.py: smoke test for Apktool, zipalign, apksigner and v4 signature verification.
+- README.md, COMPILATION.md, PROJECT_STATUS.md: toolchain and build documentation.
 
-## In progress
-- Source-level audit and implementation planning.
+## Known issues / risks
+- The first Build Tools 36.0.0 URL pattern returned HTTP 404. It was replaced with official Build Tools 37.0.0 URLs and verified SHA-1 values.
+- CI has not yet validated the updated 37.0.0 downloader or compiled C++ changes.
+- The smoke-test APK uses a minimal ZIP fixture; if apksigner requires a valid binary AndroidManifest, replace it with a real test APK fixture.
+- Apktool 3.x and Build Tools 37.0.0 require a 64-bit host and Java 17+. The app's Windows executable is still 32-bit but is expected to run on 64-bit Windows.
+- Existing custom Apktool 2.x paths retain legacy CLI behavior; custom apksigner paths do not force v4.
+- The initial commits triggered multiple CI runs before the safer workflow update landed. Runs using the old workflow may still be queued; their tool-download stage failed with HTTP 404 in observed Windows/Linux jobs. No development release was found at the last check.
 
-## Known defects / risks
-- Apktool 2.11.0 is pinned and stale relative to official releases.
-- Android Build Tools 33.0.1 is pinned.
-- Password leakage via process command-line arguments in apksigner and keytool paths.
-- Zipalign replacement is not failure-safe.
-- v4 signature scheme is not represented in SignatureViewer.
-- CI publishes a prerelease on every push.
-- The default branch's version file and branch name are inconsistent.
-
-## Tests and results
-- Repository and file metadata fetched successfully through GitHub connector.
-- No compilation, unit test, GUI runtime, APK round-trip, or package install test has been run yet.
-- Do not mark the project complete until remote CI and relevant functional tests pass.
+## CI history and results
+- Workflow run #15 (commit ecba019): toolchain smoke-test job failed because Build Tools 36.0.0 URL returned HTTP 404; Windows and Linux jobs encountered the same downloader error. No C++ compilation was reached in those jobs.
+- Workflow run #4 (commit 1ece343): Windows MSI and ZIP jobs failed at the same Build Tools 36.0.0 URL.
+- Downloader corrected to Build Tools 37.0.0 using the official archive names:
+  - Windows: build-tools_r37_windows.zip
+  - Linux: build-tools_r37_linux.zip
+  - macOS: build-tools_r37_macosx.zip
+- Official Build Tools 37.0.0 SHA-1 values:
+  - Windows: e9c97e26b5b5678002e9d3fed632c841ae62d99f
+  - Linux: 70954e99f4c3d9d46ee70fa32624672fe7cd6ebe
+  - macOS: eb080751b2b2028eb3604f571027d6f7b3c46321
+- Official Apktool latest stable at audit time: v3.0.3; release asset SHA-256:
+  dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423
+- The latest CI run for the corrected downloader was queued when this file was last updated; inspect Actions before making further assumptions.
 
 ## Last successful operation
-- Created branch `agent/apktool-signing-hardening` from `1.8.0`.
+- Updated keytool to use environment-backed password sources.
+- Added process environment support to the Process wrapper.
+- Disabled the removed AAPT1 setting for Apktool 3.
+- Fixed zipalign temporary-file cleanup on Windows by closing the aligned file before deleting it.
 
 ## Exact next action
-- Continue reading signer/keystore UI call sites, command/process handling, download and package scripts, then implement the security and toolchain changes on this branch.
-- Before pushing any code that triggers CI, revise workflow publishing behavior so ordinary branch pushes only upload build artifacts and only explicit version tags create releases.
+1. Fetch the latest branch Actions run and inspect the APK Toolchain Smoke Tests job.
+2. If the downloader succeeds, run/inspect Windows MSI/ZIP, Linux AppImage and macOS build jobs.
+3. Fix the first concrete failure, commit the correction, and repeat until all build jobs pass.
+4. Then test the official in-app updater and real APK round-trip; do not mark complete based only on successful compilation.
 
-## Constraints
-- No local Git checkout, compiler, Qt SDK, Android SDK, or GUI runtime has been made available to this session. Use GitHub Actions for builds; report clearly if runtime validation cannot be performed.
-- Never add signing credentials, private keystores, API tokens, or passwords to the repository.
+## Constraints and safety
+- Do not publish a release or tag until the user-approved final version is built and validated.
+- Never add private keystores, signing passwords, tokens or API keys to the repository.
+- Preserve user changes and do not rewrite the default branch until the working branch is validated.
