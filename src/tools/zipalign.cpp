@@ -12,7 +12,17 @@ void Zipalign::Align::run()
 {
     emit started();
 
-    const QString tempApk = apk + ".aligned";
+    // Use a unique temporary path so an existing user file is never overwritten.
+    auto alignedFile = new QTemporaryFile(QDir::tempPath() + "/apk-editor-studio-aligned-XXXXXX", this);
+    alignedFile->setAutoRemove(true);
+    if (!alignedFile->open()) {
+        delete alignedFile;
+        emit finished(false);
+        return;
+    }
+    const QString tempApk = alignedFile->fileName();
+    alignedFile->close();
+    QFile::remove(tempApk);
 
     QStringList arguments;
     // The bundled modern zipalign supports 16 KB page alignment for native
@@ -67,6 +77,7 @@ void Zipalign::Align::run()
 
         aligned.close();
         QFile::remove(tempApk);
+        alignedFile->deleteLater();
         emit finished(operationSuccess);
         process->deleteLater();
     });
