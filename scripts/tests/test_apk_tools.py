@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Smoke-test the bundled Android toolchain without requiring a device."""
+"""Exercise the bundled Android tools using a pinned, real APK fixture."""
 
+import hashlib
 import os
 import pathlib
 import subprocess
 import tempfile
-import zipfile
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "dist" / "all" / "tools"
@@ -13,6 +14,12 @@ ZIPALIGN = ROOT / "dist" / "linux" / "bin" / "zipalign"
 APKTOOL = TOOLS / "apktool.jar"
 APKSIGNER = TOOLS / "apksigner.jar"
 DEMO_KEYSTORE = TOOLS / "demo.jks"
+
+FIXTURE_URL = (
+    "https://raw.githubusercontent.com/iBotPeaches/Apktool/main/"
+    "brut.apktool/apktool-lib/src/test/resources/issue1730/issue1730.apk"
+)
+FIXTURE_SHA256 = "7edc3946893ee7c7d4798fba089aabfd9b0e8adb00a277d9aaf27bc1de32aa77"
 
 
 def run(command, env=None):
@@ -42,15 +49,35 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="apk-editor-studio-ci-") as directory:
         directory = pathlib.Path(directory)
-        source = directory / "source.apk"
+        fixture = directory / "fixture.apk"
+        decoded = directory / "decoded"
+        rebuilt = directory / "rebuilt.apk"
         aligned = directory / "aligned.apk"
         signed = directory / "signed.apk"
         storepass_file = directory / "storepass.txt"
         keypass_file = directory / "keypass.txt"
 
-        # Verify the same file-backed password sources used by the desktop app.
-        storepass_file.write_text("123456", encoding="utf-8")
-        keypass_file.write_text("123456", encoding="utf-8")
+        with urllib.request.urlopen(FIXTURE_URL, timeout=30) as response:
+            fixture_data = response.read()
+        fixture_digest = hashlib.sha256(fixture_data).hexdigest()
+        if fixture_digest != FIXTURE_SHA256:
+            raise RuntimeError("Pinned Apktool test APK SHA-256 mismatch")
+        fixture.write_bytes(fixture_data)
+
+        # Exercise the same Apktool 3 flags used by the desktop application.
+        run([
+            "java", "-jar", str(APKTOOL), "decode", str(fixture),
+            "--force", "--all-src", "--output", str(decoded),
+        ])
+        if not (decoded / "AndroidManifest.xml").is_file():
+            raise RuntimeError("Apktool decode did not produce AndroidManifest.xml")
+
+        run([
+            "java", "-jar", str(APKTOOL), "build", str(decoded),
+            "--debuggable", "--output", str(rebuilt),
+        ])
+        if not rebuilt.is_file() or rebuilt.stat().st_size == 0:
+            raise RuntimeError("Apktool build did not produce a non-empty APK")
 
         # Test keytool's environment-backed password syntax on the CI JDK.
         keytool_env = os.environ.copy()
@@ -70,12 +97,10 @@ def main():
             "-storepass:env", "APK_EDITOR_STUDIO_KEYSTORE_PASSWORD",
         ], env=keytool_env)
 
-        # This smoke test targets the ZIP alignment and signing toolchain.
-        with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("AndroidManifest.xml", b"APK Editor Studio CI signing smoke test")
-            archive.writestr("assets/smoke-test.txt", b"alignment and signing test")
-
-        run([str(ZIPALIGN), "-P", "16", "-f", "4", str(source), str(aligned)])
+        # Test 16 KB native-library alignment and file-backed signing passwords.
+        storepass_file.write_text("123456", encoding="utf-8")
+        keypass_file.write_text("123456", encoding="utf-8")
+        run([str(ZIPALIGN), "-P", "16", "-f", "4", str(rebuilt), str(aligned)])
         run([str(ZIPALIGN), "-c", "-P", "16", "4", str(aligned)])
 
         run([
@@ -104,7 +129,7 @@ def main():
         if "Verified using v4 scheme (APK Signature Scheme v4): true" not in verification:
             raise RuntimeError("APK v4 signature verification was not reported as successful")
 
-    print("APK toolchain smoke tests passed.")
+    print("APK decode/build/align/sign/verify smoke tests passed.")
 
 
 if __name__ == "__main__":
