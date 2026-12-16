@@ -8,11 +8,15 @@ from zipfile import ZipFile
 
 APKTOOL_VERSION = '3.0.3'
 APKTOOL_SHA256 = 'dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423'
-BUILD_TOOLS_VERSION = '36.0.0'
+BUILD_TOOLS_VERSION = '37.0.0'
+BUILD_TOOLS_SHA1 = {
+    'windows': 'e9c97e26b5b5678002e9d3fed632c841ae62d99f',
+    'linux': '70954e99f4c3d9d46ee70fa32624672fe7cd6ebe',
+    'macosx': 'eb080751b2b2028eb3604f571027d6f7b3c46321',
+}
 
 
 def unzip(z, src, dst, binary=False):
-    # Only extract known files from the trusted Android SDK archive.
     if src.startswith('/') or '..' in src.split('/'):
         raise ValueError('Unsafe archive path: ' + src)
     dst = os.path.join(dst, os.path.basename(src))
@@ -46,26 +50,28 @@ def progress(blocknum, blocksize, totalsize):
         return
     bytesdone = min(blocknum * blocksize, totalsize)
     percent = bytesdone * 1e2 / totalsize
-    s = '\r%5.1f%% %*d / %d KB' % (percent, len(str(totalsize)), bytesdone / 1024, totalsize / 1024)
+    s = '\\r%5.1f%% %*d / %d KB' % (percent, len(str(totalsize)), bytesdone / 1024, totalsize / 1024)
     sys.stderr.write(s)
     if bytesdone >= totalsize:
-        sys.stderr.write('\n')
+        sys.stderr.write('\\n')
 
 
-def sha256(path):
-    digest = hashlib.sha256()
+def file_digest(path, algorithm):
+    digest = hashlib.new(algorithm)
     with open(path, 'rb') as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b''):
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def download(url, destination, expected_sha256=None):
+def download(url, destination, expected_sha256=None, expected_sha1=None):
     temporary = destination + '.download'
     try:
         urlretrieve(url, temporary, progress)
-        if expected_sha256 and sha256(temporary).lower() != expected_sha256.lower():
+        if expected_sha256 and file_digest(temporary, 'sha256').lower() != expected_sha256.lower():
             raise RuntimeError('SHA-256 verification failed for ' + os.path.basename(destination))
+        if expected_sha1 and file_digest(temporary, 'sha1').lower() != expected_sha1.lower():
+            raise RuntimeError('SHA-1 verification failed for ' + os.path.basename(destination))
         os.replace(temporary, destination)
     finally:
         if os.path.exists(temporary):
@@ -79,32 +85,42 @@ os.makedirs(resolvePlatformPath(), exist_ok=True)
 # Download the official, signed Apktool release from iBotPeaches/Apktool.
 print('(1/3) Downloading and verifying Apktool...')
 apktoolUrl = 'https://github.com/iBotPeaches/Apktool/releases/download/v{0}/apktool_{0}.jar'.format(APKTOOL_VERSION)
-download(apktoolUrl, resolvePath('../dist/all/tools/apktool.jar'), APKTOOL_SHA256)
+download(apktoolUrl, resolvePath('../dist/all/tools/apktool.jar'), expected_sha256=APKTOOL_SHA256)
 
-# Download Android SDK Build Tools (contains apksigner and zipalign).
-print('(2/3) Downloading Android Build Tools...')
-buildToolsUrl = 'https://dl.google.com/android/repository/build-tools_r{0}-{{}}.zip'.format(BUILD_TOOLS_VERSION)
+# Download the latest stable Android SDK Build Tools from Google's repository.
+print('(2/3) Downloading and verifying Android Build Tools...')
 if sys.platform == 'win32':
-    buildToolsUrl = buildToolsUrl.format('windows')
+    buildToolsPlatform = 'windows'
 elif sys.platform == 'linux':
-    buildToolsUrl = buildToolsUrl.format('linux')
+    buildToolsPlatform = 'linux'
 elif sys.platform == 'darwin':
-    buildToolsUrl = buildToolsUrl.format('macosx')
-download(buildToolsUrl, 'build-tools.zip')
+    buildToolsPlatform = 'macosx'
+else:
+    raise RuntimeError('Unsupported platform: ' + sys.platform)
+
+buildToolsMajor = BUILD_TOOLS_VERSION.split('.')[0]
+buildToolsArchive = 'build-tools_r{0}_{1}.zip'.format(buildToolsMajor, buildToolsPlatform)
+buildToolsUrl = 'https://dl.google.com/android/repository/' + buildToolsArchive
+download(buildToolsUrl, 'build-tools.zip', expected_sha1=BUILD_TOOLS_SHA1[buildToolsPlatform])
 
 with ZipFile('build-tools.zip') as z:
     badFile = z.testzip()
     if badFile:
         raise RuntimeError('Corrupt Android Build Tools archive: ' + badFile)
-    required = ['android-16/lib/apksigner.jar',
-                resolveExecutableName('android-16/zipalign')]
-    for member in required:
-        if member not in z.namelist():
-            raise RuntimeError('Missing required Android Build Tools file: ' + member)
-    unzip(z, 'android-16/lib/apksigner.jar', resolvePath('../dist/all/tools/'))
-    unzip(z, resolveExecutableName('android-16/zipalign'), resolvePlatformPath(), True)
+
+    apksignerCandidates = [name for name in z.namelist() if name.endswith('/lib/apksigner.jar')]
+    if len(apksignerCandidates) != 1:
+        raise RuntimeError('Could not uniquely locate apksigner.jar in Android Build Tools archive')
+    buildToolsRoot = apksignerCandidates[0].rsplit('/lib/apksigner.jar', 1)[0]
+    apksignerMember = apksignerCandidates[0]
+    zipalignMember = buildToolsRoot + '/' + resolveExecutableName('zipalign')
+    if zipalignMember not in z.namelist():
+        raise RuntimeError('Missing required Android Build Tools file: ' + zipalignMember)
+
+    unzip(z, apksignerMember, resolvePath('../dist/all/tools/'))
+    unzip(z, zipalignMember, resolvePlatformPath(), True)
     if sys.platform == 'win32':
-        pthread = 'android-16/libwinpthread-1.dll'
+        pthread = buildToolsRoot + '/libwinpthread-1.dll'
         if pthread in z.namelist():
             unzip(z, pthread, resolvePlatformPath())
 os.remove('build-tools.zip')
