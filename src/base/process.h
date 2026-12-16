@@ -2,6 +2,7 @@
 #define PROCESS_H
 
 #include <QProcess>
+#include <QProcessEnvironment>
 
 class Process : public QObject
 {
