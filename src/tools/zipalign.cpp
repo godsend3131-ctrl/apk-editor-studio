@@ -4,6 +4,7 @@
 #include "base/settings.h"
 #include "base/utils.h"
 #include <QFile>
+#include <QSaveFile>
 
 void Zipalign::Align::run()
 {
@@ -20,12 +21,44 @@ void Zipalign::Align::run()
 
     auto process = new Process(this);
     connect(process, &Process::finished, this, [=](bool success, const QString &output) {
-        if (success) {
-            QFile::remove(apk);
-            QFile::rename(tempApk, apk);
-        }
+        bool operationSuccess = success;
         resultOutput = output;
-        emit finished(success);
+
+        if (operationSuccess) {
+            QFile aligned(tempApk);
+            QSaveFile replacement(apk);
+            if (!aligned.open(QIODevice::ReadOnly)) {
+                operationSuccess = false;
+                resultOutput += "\nCould not read the aligned temporary APK: " + aligned.errorString();
+            } else if (!replacement.open(QIODevice::WriteOnly)) {
+                operationSuccess = false;
+                resultOutput += "\nCould not safely replace the APK: " + replacement.errorString();
+            } else {
+                char buffer[64 * 1024];
+                qint64 bytesRead = 0;
+                while ((bytesRead = aligned.read(buffer, sizeof(buffer))) > 0) {
+                    if (replacement.write(buffer, bytesRead) != bytesRead) {
+                        operationSuccess = false;
+                        resultOutput += "\nCould not write the aligned APK: " + replacement.errorString();
+                        break;
+                    }
+                }
+                if (aligned.error() != QFile::NoError) {
+                    operationSuccess = false;
+                    resultOutput += "\nCould not read the aligned APK: " + aligned.errorString();
+                }
+                if (operationSuccess && !replacement.commit()) {
+                    operationSuccess = false;
+                    resultOutput += "\nCould not commit the aligned APK: " + replacement.errorString();
+                }
+                if (!operationSuccess) {
+                    replacement.cancelWriting();
+                }
+            }
+        }
+
+        QFile::remove(tempApk);
+        emit finished(operationSuccess);
         process->deleteLater();
     });
     process->run(getPath(), arguments);
