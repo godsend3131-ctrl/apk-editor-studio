@@ -109,7 +109,10 @@ void OptionsDialog::load()
     fileboxApktool->setCurrentPath(app->settings->getApktoolPath());
     fileboxOutput->setCurrentPath(app->settings->getOutputDirectory());
     fileboxFrameworks->setCurrentPath(app->settings->getFrameworksDirectory());
-    checkboxAapt2->setChecked(!app->settings->getUseAapt1());
+    const bool apktoolV3 = app->settings->getApktoolVersion().startsWith("3.");
+    checkboxAapt2->setChecked(apktoolV3 || !app->settings->getUseAapt1());
+    checkboxAapt2->setEnabled(!apktoolV3);
+    checkboxAapt2->setToolTip(apktoolV3 ? tr("Apktool 3 uses AAPT2 only.") : QString());
     checkboxDebuggable->setChecked(app->settings->getMakeDebuggable());
     checkboxSources->setChecked(app->settings->getDecompileSources());
     checkboxOnlyMainClasses->setChecked(app->settings->getDecompileOnlyMainClasses());
@@ -168,7 +171,7 @@ void OptionsDialog::save()
     app->settings->setApktoolPath(fileboxApktool->getCurrentPath());
     app->settings->setOutputDirectory(fileboxOutput->getCurrentPath());
     app->settings->setFrameworksDirectory(fileboxFrameworks->getCurrentPath());
-    app->settings->setUseAapt1(!checkboxAapt2->isChecked());
+    app->settings->setUseAapt1(checkboxAapt2->isEnabled() && !checkboxAapt2->isChecked());
     app->settings->setMakeDebuggable(checkboxDebuggable->isChecked());
     app->settings->setDecompileSources(checkboxSources->isChecked());
     app->settings->setDecompileOnlyMainClasses(checkboxOnlyMainClasses->isChecked());
