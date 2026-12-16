@@ -17,12 +17,17 @@ namespace
             delete file;
             return nullptr;
         }
-        file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+        if (!file->setPermissions(QFile::ReadOwner | QFile::WriteOwner)) {
+            delete file;
+            return nullptr;
+        }
         const QByteArray secret = password.toUtf8();
         if (file->write(secret) != secret.size() || !file->flush()) {
             delete file;
             return nullptr;
         }
+        // Close before launching the child process so Windows can reopen it.
+        file->close();
         return file;
     }
 }
