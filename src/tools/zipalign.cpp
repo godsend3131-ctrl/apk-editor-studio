@@ -13,7 +13,13 @@ void Zipalign::Align::run()
     const QString tempApk = apk + ".aligned";
 
     QStringList arguments;
-    arguments << "-p";
+    // The bundled modern zipalign supports 16 KB page alignment for native
+    // libraries. Preserve compatibility with older user-supplied binaries.
+    if (app->settings->getZipalignPath().isEmpty()) {
+        arguments << "-P" << "16";
+    } else {
+        arguments << "-p";
+    }
     arguments << "-f";
     arguments << "4";
     arguments << apk;
@@ -24,8 +30,8 @@ void Zipalign::Align::run()
         bool operationSuccess = success;
         resultOutput = output;
 
+        QFile aligned(tempApk);
         if (operationSuccess) {
-            QFile aligned(tempApk);
             QSaveFile replacement(apk);
             if (!aligned.open(QIODevice::ReadOnly)) {
                 operationSuccess = false;
