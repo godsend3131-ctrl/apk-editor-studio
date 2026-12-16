@@ -44,8 +44,8 @@ def main():
             archive.writestr("AndroidManifest.xml", b"APK Editor Studio CI signing smoke test")
             archive.writestr("assets/smoke-test.txt", b"alignment and signing test")
 
-        run([str(ZIPALIGN), "-p", "-f", "4", str(source), str(aligned)])
-        run([str(ZIPALIGN), "-c", "-p", "4", str(aligned)])
+        run([str(ZIPALIGN), "-P", "16", "-f", "4", str(source), str(aligned)])
+        run([str(ZIPALIGN), "-c", "-P", "16", "4", str(aligned)])
 
         run([
             "java", "-jar", str(APKSIGNER), "sign",
