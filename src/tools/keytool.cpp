@@ -1,6 +1,7 @@
 #include "tools/keytool.h"
 #include "tools/java.h"
 #include "base/process.h"
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -34,15 +35,19 @@ void Keytool::Genkey::run()
     QStringList arguments;
     arguments << "-genkey";
     arguments << "-keystore" << keystore.keystorePath;
-    arguments << "-storepass" << keystore.keystorePassword;
+    arguments << "-storepass:env" << "APK_EDITOR_STUDIO_KEYSTORE_PASSWORD";
     arguments << "-storetype" << "jks";
     arguments << "-keyalg" << "RSA";
     arguments << "-keysize" << "2048";
     arguments << "-validity" << QString::number(keystore.validity);
     arguments << "-alias" << keystore.keyAlias;
-    arguments << "-keypass" << keystore.keyPassword;
+    arguments << "-keypass:env" << "APK_EDITOR_STUDIO_KEY_PASSWORD";
     arguments << "-dname" << dnameArg;
 
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("APK_EDITOR_STUDIO_KEYSTORE_PASSWORD", keystore.keystorePassword);
+    environment.insert("APK_EDITOR_STUDIO_KEY_PASSWORD", keystore.keyPassword);
+    process->setProcessEnvironment(environment);
     process->run(getPath(), arguments);
 }
 
@@ -73,7 +78,10 @@ void Keytool::Aliases::run()
         process->deleteLater();
     });
 
-    process->run(getPath(), {"-list", "-keystore", keystore, "-storepass", password});
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("APK_EDITOR_STUDIO_KEYSTORE_PASSWORD", password);
+    process->setProcessEnvironment(environment);
+    process->run(getPath(), {"-list", "-keystore", keystore, "-storepass:env", "APK_EDITOR_STUDIO_KEYSTORE_PASSWORD"});
 }
 
 void Keytool::normalizeDname(Dname &dname)
