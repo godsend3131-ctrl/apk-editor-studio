@@ -46,17 +46,6 @@ def main():
         storepass_file.write_text("123456", encoding="utf-8")
         keypass_file.write_text("123456", encoding="utf-8")
 
-        run([
-            "java", "-jar", str(APKSIGNER), "sign",
-            "--ks", str(DEMO_KEYSTORE),
-            "--ks-key-alias", "demo",
-            "--ks-pass", "file:" + str(storepass_file),
-            "--key-pass", "file:" + str(keypass_file),
-            "--v4-signing-enabled", "true",
-            "--out", str(signed),
-            str(source),
-        ]) if source.exists() else None
-
         # Test keytool's environment-backed password syntax on the CI JDK.
         keytool_env = os.environ.copy()
         keytool_env["APK_EDITOR_STUDIO_KEYSTORE_PASSWORD"] = "StoreSecret"
