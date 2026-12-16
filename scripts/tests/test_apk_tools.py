@@ -33,6 +33,12 @@ def main():
     version = run(["java", "-jar", str(APKTOOL), "-version"]).strip()
     if version != "3.0.3":
         raise RuntimeError("Unexpected Apktool version: {}".format(version))
+    decode_help = run(["java", "-jar", str(APKTOOL), "decode", "--help"])
+    if "--all-src" not in decode_help:
+        raise RuntimeError("Apktool 3 decode help does not expose --all-src")
+    build_help = run(["java", "-jar", str(APKTOOL), "build", "--help"])
+    if "--debuggable" not in build_help:
+        raise RuntimeError("Apktool 3 build help does not expose --debuggable")
 
     with tempfile.TemporaryDirectory(prefix="apk-editor-studio-ci-") as directory:
         directory = pathlib.Path(directory)
@@ -79,6 +85,7 @@ def main():
             "--ks-pass", "file:" + str(storepass_file),
             "--key-pass", "file:" + str(keypass_file),
             "--v4-signing-enabled", "true",
+            "--min-sdk-version", "21",
             "--out", str(signed),
             str(aligned),
         ])
@@ -90,6 +97,7 @@ def main():
         verification = run([
             "java", "-jar", str(APKSIGNER), "verify",
             "--print-certs", "--verbose",
+            "--min-sdk-version", "21",
             "--v4-signature-file", str(idsig),
             str(signed),
         ])
