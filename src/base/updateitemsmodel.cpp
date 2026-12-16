@@ -35,13 +35,13 @@ void UpdateItemsModel::refresh()
         update->refresh();
     }
 
+    // The application version metadata is hosted by the project website.
+    // Apktool metadata is fetched independently from its official GitHub API.
     auto reply = http.get(QNetworkRequest(Utils::getVersionInfoUrl()));
     connect(reply, &QNetworkReply::finished, this, [=]() {
         if (reply->error() == QNetworkReply::NoError) {
             const auto metadata = reply->readAll();
-            for (const auto update : qAsConst(updates)) {
-                update->setMetadata(metadata);
-            }
+            updates.at(ApplicationRow)->setMetadata(metadata);
             emit fetched(true);
         } else {
             emit fetched(false, reply->errorString());
