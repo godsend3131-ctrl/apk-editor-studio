@@ -9,7 +9,8 @@ class Downloader : public ProgressDialog
     Q_OBJECT
 
 public:
-    explicit Downloader(const QString &title, const QUrl &downloadUrl, const QString &outputPath, QWidget *parent = nullptr);
+    explicit Downloader(const QString &title, const QUrl &downloadUrl, const QString &outputPath,
+                        QWidget *parent = nullptr, const QString &expectedSha256 = QString());
 
 signals:
     void success(const QString &path);
