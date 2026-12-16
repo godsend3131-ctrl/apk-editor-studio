@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Smoke-test the bundled Android toolchain without requiring a device."""
 
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -14,8 +15,8 @@ APKSIGNER = TOOLS / "apksigner.jar"
 DEMO_KEYSTORE = TOOLS / "demo.jks"
 
 
-def run(command):
-    result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+def run(command, env=None):
+    result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, check=False)
     print("$ " + " ".join(map(str, command)))
     print(result.stdout)
@@ -38,6 +39,41 @@ def main():
         source = directory / "source.apk"
         aligned = directory / "aligned.apk"
         signed = directory / "signed.apk"
+        storepass_file = directory / "storepass.txt"
+        keypass_file = directory / "keypass.txt"
+
+        # Verify the same file-backed password sources used by the desktop app.
+        storepass_file.write_text("123456", encoding="utf-8")
+        keypass_file.write_text("123456", encoding="utf-8")
+
+        run([
+            "java", "-jar", str(APKSIGNER), "sign",
+            "--ks", str(DEMO_KEYSTORE),
+            "--ks-key-alias", "demo",
+            "--ks-pass", "file:" + str(storepass_file),
+            "--key-pass", "file:" + str(keypass_file),
+            "--v4-signing-enabled", "true",
+            "--out", str(signed),
+            str(source),
+        ]) if source.exists() else None
+
+        # Test keytool's environment-backed password syntax on the CI JDK.
+        keytool_env = os.environ.copy()
+        keytool_env["APK_EDITOR_STUDIO_KEYSTORE_PASSWORD"] = "StoreSecret"
+        keytool_env["APK_EDITOR_STUDIO_KEY_PASSWORD"] = "KeySecret"
+        generated_keystore = directory / "generated.jks"
+        run([
+            "keytool", "-genkey", "-keystore", str(generated_keystore),
+            "-storepass:env", "APK_EDITOR_STUDIO_KEYSTORE_PASSWORD",
+            "-storetype", "jks", "-keyalg", "RSA", "-keysize", "2048",
+            "-validity", "365", "-alias", "ci-test",
+            "-keypass:env", "APK_EDITOR_STUDIO_KEY_PASSWORD",
+            "-dname", "CN=APK Editor Studio CI",
+        ], env=keytool_env)
+        run([
+            "keytool", "-list", "-keystore", str(generated_keystore),
+            "-storepass:env", "APK_EDITOR_STUDIO_KEYSTORE_PASSWORD",
+        ], env=keytool_env)
 
         # This smoke test targets the ZIP alignment and signing toolchain.
         with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -51,8 +87,8 @@ def main():
             "java", "-jar", str(APKSIGNER), "sign",
             "--ks", str(DEMO_KEYSTORE),
             "--ks-key-alias", "demo",
-            "--ks-pass", "pass:123456",
-            "--key-pass", "pass:123456",
+            "--ks-pass", "file:" + str(storepass_file),
+            "--key-pass", "file:" + str(keypass_file),
             "--v4-signing-enabled", "true",
             "--out", str(signed),
             str(aligned),
