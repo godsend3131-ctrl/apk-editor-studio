@@ -5,6 +5,7 @@
 #include "base/utils.h"
 #include <QFile>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTemporaryFile>
 
 namespace
@@ -30,6 +31,61 @@ namespace
         file->close();
         return file;
     }
+
+    bool copyFileAtomically(const QString &sourcePath, const QString &destinationPath, QString &error)
+    {
+        QFile source(sourcePath);
+        if (!source.open(QIODevice::ReadOnly)) {
+            error = source.errorString();
+            return false;
+        }
+
+        QSaveFile destination(destinationPath);
+        if (!destination.open(QIODevice::WriteOnly)) {
+            error = destination.errorString();
+            return false;
+        }
+
+        char buffer[64 * 1024];
+        qint64 bytesRead = 0;
+        while ((bytesRead = source.read(buffer, sizeof(buffer))) > 0) {
+            if (destination.write(buffer, bytesRead) != bytesRead) {
+                error = destination.errorString();
+                destination.cancelWriting();
+                source.close();
+                return false;
+            }
+        }
+        if (source.error() != QFile::NoError) {
+            error = source.errorString();
+            destination.cancelWriting();
+            source.close();
+            return false;
+        }
+        source.close();
+
+        if (!destination.commit()) {
+            error = destination.errorString();
+            destination.cancelWriting();
+            return false;
+        }
+        return true;
+    }
+
+    bool saveBytesAtomically(const QString &destinationPath, const QByteArray &data, QString &error)
+    {
+        QSaveFile destination(destinationPath);
+        if (!destination.open(QIODevice::WriteOnly)) {
+            error = destination.errorString();
+            return false;
+        }
+        if (destination.write(data) != data.size() || !destination.commit()) {
+            error = destination.errorString();
+            destination.cancelWriting();
+            return false;
+        }
+        return true;
+    }
 }
 
 void Apksigner::Sign::run()
@@ -49,15 +105,20 @@ void Apksigner::Sign::run()
         return;
     }
 
+    const QString signedPath = target + ".signed";
+    const QString signedIdsigPath = signedPath + ".idsig";
+    QFile::remove(signedPath);
+    QFile::remove(signedIdsigPath);
+
+    const bool v4Required = app->settings->getApksignerPath().isEmpty();
     QStringList arguments;
     arguments << "sign";
+    arguments << "--out" << signedPath;
     arguments << "--ks" << keystorePath;
     arguments << "--ks-key-alias" << keyAlias;
     arguments << "--ks-pass" << QString("file:%1").arg(keystorePasswordFile->fileName());
     arguments << "--key-pass" << QString("file:%1").arg(keyPasswordFile->fileName());
-    // The bundled Android Build Tools are kept current and support APK
-    // Signature Scheme v4. Do not force this flag for a user-supplied signer.
-    if (app->settings->getApksignerPath().isEmpty()) {
+    if (v4Required) {
         arguments << "--v4-signing-enabled" << "true";
     }
     arguments << target;
@@ -68,25 +129,88 @@ void Apksigner::Sign::run()
         keyPasswordFile->deleteLater();
         process->deleteLater();
         if (!success) {
+            QFile::remove(signedPath);
+            QFile::remove(signedIdsigPath);
             resultOutput = output;
             emit finished(false);
             return;
         }
 
-        // Verify the produced APK before reporting a successful signing operation.
-        auto verification = new Apksigner::Verify(target, this);
+        // Verify the staged APK before touching the original file.
+        auto verification = new Apksigner::Verify(signedPath, this);
         connect(verification, &Command::finished, this, [=](bool verified) {
-            const bool v4Required = app->settings->getApksignerPath().isEmpty();
-            const bool valid = verified && (!v4Required || verification->hasV4Scheme());
-            resultOutput = output;
-            if (valid) {
-                resultOutput += "\nSignature verification passed.";
-            } else if (verified && v4Required) {
-                resultOutput += "\nSignature verification did not confirm the expected v4 .idsig signature.";
-            } else {
-                resultOutput += "\nSignature verification failed.";
+            const bool signatureValid = verified && (!v4Required || verification->hasV4Scheme());
+            if (!signatureValid) {
+                resultOutput = output + "\nSignature verification failed; the original APK was preserved.";
+                QFile::remove(signedPath);
+                QFile::remove(signedIdsigPath);
+                emit finished(false);
+                verification->deleteLater();
+                return;
             }
-            emit finished(valid);
+
+            QString fileError;
+            bool replaced = false;
+            const QString targetIdsigPath = target + ".idsig";
+            if (v4Required) {
+                QFile newIdsig(signedIdsigPath);
+                if (!newIdsig.open(QIODevice::ReadOnly)) {
+                    fileError = "Could not read the generated v4 signature file: " + newIdsig.errorString();
+                } else {
+                    const QByteArray newIdsigData = newIdsig.readAll();
+                    const bool idsigRead = newIdsig.error() == QFile::NoError && !newIdsigData.isEmpty();
+                    newIdsig.close();
+
+                    bool hadOldIdsig = QFile::exists(targetIdsigPath);
+                    QByteArray oldIdsigData;
+                    if (idsigRead && hadOldIdsig) {
+                        QFile oldIdsig(targetIdsigPath);
+                        if (!oldIdsig.open(QIODevice::ReadOnly)) {
+                            fileError = "Could not preserve the previous v4 signature file: " + oldIdsig.errorString();
+                        } else {
+                            oldIdsigData = oldIdsig.readAll();
+                            if (oldIdsig.error() != QFile::NoError) {
+                                fileError = "Could not read the previous v4 signature file: " + oldIdsig.errorString();
+                            }
+                            oldIdsig.close();
+                        }
+                    }
+
+                    if (!idsigRead && fileError.isEmpty()) {
+                        fileError = "The generated v4 signature file is empty or unreadable.";
+                    }
+
+                    if (fileError.isEmpty() && copyFileAtomically(signedIdsigPath, targetIdsigPath, fileError)) {
+                        if (copyFileAtomically(signedPath, target, fileError)) {
+                            replaced = true;
+                        } else {
+                            QString restoreError;
+                            if (hadOldIdsig) {
+                                if (!saveBytesAtomically(targetIdsigPath, oldIdsigData, restoreError)) {
+                                    fileError += "\nCould not restore the previous .idsig file: " + restoreError;
+                                }
+                            } else {
+                                QFile::remove(targetIdsigPath);
+                            }
+                        }
+                    }
+                }
+            } else if (copyFileAtomically(signedPath, target, fileError)) {
+                // A custom signer may not produce v4; remove any stale sidecar
+                // only after the new APK has been committed successfully.
+                QFile::remove(targetIdsigPath);
+                replaced = true;
+            }
+
+            resultOutput = output;
+            if (replaced) {
+                resultOutput += "\nSignature verification passed.";
+            } else {
+                resultOutput += "\nThe signed APK could not safely replace the original: " + fileError;
+            }
+            QFile::remove(signedPath);
+            QFile::remove(signedIdsigPath);
+            emit finished(replaced);
             verification->deleteLater();
         });
         verification->run();
