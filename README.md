@@ -28,7 +28,7 @@
 
 The bundled build downloads the official Apktool release from iBotPeaches and verifies its SHA-256 digest. The in-app Apktool updater checks the official upstream GitHub Releases API and validates the downloaded JAR against the release asset digest.
 
-The bundled Android SDK Build Tools provide apksigner and zipalign. APK signing keeps passwords out of process command-line arguments, supports APK Signature Scheme v4 when using the bundled signer, and the Signature Viewer reports v1 through v4 schemes. V4 signatures are stored beside the APK in an .idsig file.
+The bundled Android SDK Build Tools 37.0.0 provide apksigner and zipalign. APK signing keeps passwords out of process command-line arguments, supports APK Signature Scheme v4 when using the bundled signer, and the Signature Viewer reports v1 through v4 schemes. V4 signatures are stored beside the APK in an .idsig file.
 
 Apktool 3.x is a 64-bit toolchain and uses AAPT2 only. The application remains a 32-bit Windows executable in this branch, but the bundled tools require a 64-bit operating system. For custom Apktool 2.x paths, legacy CLI options remain supported.
 
