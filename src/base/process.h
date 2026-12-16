@@ -13,6 +13,7 @@ public:
     virtual void run(const QString &program, const QStringList &arguments = {});
 
     void setStandardOutputFile(const QString &filename);
+    void setProcessEnvironment(const QProcessEnvironment &environment);
 
 signals:
     void started();
