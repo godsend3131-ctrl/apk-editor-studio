@@ -16,6 +16,7 @@ void Zipalign::Align::run()
     auto alignedFile = new QTemporaryFile(QDir::tempPath() + "/apk-editor-studio-aligned-XXXXXX", this);
     alignedFile->setAutoRemove(true);
     if (!alignedFile->open()) {
+        resultOutput = "Could not create a temporary output file for zipalign.";
         delete alignedFile;
         emit finished(false);
         return;
