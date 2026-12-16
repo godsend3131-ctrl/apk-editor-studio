@@ -47,3 +47,8 @@ void Process::setStandardOutputFile(const QString &filename)
 {
     process.setStandardOutputFile(filename);
 }
+
+void Process::setProcessEnvironment(const QProcessEnvironment &environment)
+{
+    process.setProcessEnvironment(environment);
+}
