@@ -3,23 +3,65 @@
 #include "base/application.h"
 #include "base/settings.h"
 #include "base/utils.h"
+#include <QFile>
 #include <QRegularExpression>
+#include <QTemporaryFile>
+
+namespace
+{
+    QTemporaryFile *createPasswordFile(const QString &password, QObject *parent)
+    {
+        auto file = new QTemporaryFile(parent);
+        file->setAutoRemove(true);
+        if (!file->open()) {
+            delete file;
+            return nullptr;
+        }
+        file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+        const QByteArray secret = password.toUtf8();
+        if (file->write(secret) != secret.size() || !file->flush()) {
+            delete file;
+            return nullptr;
+        }
+        return file;
+    }
+}
 
 void Apksigner::Sign::run()
 {
     emit started();
 
+    // Never put signing secrets in command-line arguments. apksigner supports
+    // password sources backed by short-lived files; QTemporaryFile removes
+    // them automatically when the process has finished.
+    auto keystorePasswordFile = createPasswordFile(keystorePassword, this);
+    auto keyPasswordFile = createPasswordFile(keyPassword, this);
+    if (!keystorePasswordFile || !keyPasswordFile) {
+        delete keystorePasswordFile;
+        delete keyPasswordFile;
+        resultOutput = "Could not create secure temporary password files.";
+        emit finished(false);
+        return;
+    }
+
     QStringList arguments;
     arguments << "sign";
     arguments << "--ks" << keystorePath;
     arguments << "--ks-key-alias" << keyAlias;
-    arguments << "--ks-pass" << QString("pass:%1").arg(keystorePassword);
-    arguments << "--key-pass" << QString("pass:%1").arg(keyPassword);
+    arguments << "--ks-pass" << QString("file:%1").arg(keystorePasswordFile->fileName());
+    arguments << "--key-pass" << QString("file:%1").arg(keyPasswordFile->fileName());
+    // The bundled Android Build Tools are kept current and support APK
+    // Signature Scheme v4. Do not force this flag for a user-supplied signer.
+    if (app->settings->getApksignerPath().isEmpty()) {
+        arguments << "--v4-signing-enabled" << "true";
+    }
     arguments << target;
 
     auto process = new JarProcess(this);
     connect(process, &JarProcess::finished, this, [=](bool success, const QString &output) {
         resultOutput = output;
+        keystorePasswordFile->deleteLater();
+        keyPasswordFile->deleteLater();
         emit finished(success);
         process->deleteLater();
     });
@@ -39,6 +81,9 @@ void Apksigner::Verify::run()
     arguments << "verify";
     arguments << "--print-certs";
     arguments << "--verbose";
+    if (app->settings->getApksignerPath().isEmpty() && QFile::exists(apkPath + ".idsig")) {
+        arguments << "--v4-signature-file" << (apkPath + ".idsig");
+    }
     arguments << apkPath;
 
     auto process = new JarProcess(this);
@@ -64,9 +109,12 @@ void Apksigner::Verify::run()
         v2SchemeRegex.setPatternOptions(QRegularExpression::MultilineOption);
         QRegularExpression v3SchemeRegex("^Verified using v3 scheme \\(APK Signature Scheme v3\\): true$");
         v3SchemeRegex.setPatternOptions(QRegularExpression::MultilineOption);
+        QRegularExpression v4SchemeRegex("^Verified using v4 scheme \\(APK Signature Scheme v4\\): true$");
+        v4SchemeRegex.setPatternOptions(QRegularExpression::MultilineOption);
         resultV1Scheme = output.contains(v1SchemeRegex);
         resultV2Scheme = output.contains(v2SchemeRegex);
         resultV3Scheme = output.contains(v3SchemeRegex);
+        resultV4Scheme = output.contains(v4SchemeRegex);
         emit finished(success);
         process->deleteLater();
     });
@@ -86,6 +134,11 @@ bool Apksigner::Verify::hasV2Scheme() const
 bool Apksigner::Verify::hasV3Scheme() const
 {
     return resultV3Scheme;
+}
+
+bool Apksigner::Verify::hasV4Scheme() const
+{
+    return resultV4Scheme;
 }
 
 const QStringList &Apksigner::Verify::signersInfo() const
