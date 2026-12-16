@@ -117,7 +117,8 @@ jobs:
 
   build-windows-zip:
     name: Windows Build (ZIP)
-    runs-on: windows-latest
+    # Keep the Qt 5.15.2/MSVC 2019 headers on a runner with the supported MSVC 14.4x STL.
+    runs-on: windows-2022
     steps:
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
