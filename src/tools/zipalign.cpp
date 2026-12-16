@@ -3,8 +3,10 @@
 #include "base/process.h"
 #include "base/settings.h"
 #include "base/utils.h"
+#include <QDir>
 #include <QFile>
 #include <QSaveFile>
+#include <QTemporaryFile>
 
 void Zipalign::Align::run()
 {
