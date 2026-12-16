@@ -10,6 +10,9 @@ void Apktool::Decode::run()
 {
     emit started();
 
+    // Apktool 3 removed --only-main-classes; main classes are now the default
+    // and --all-src opts into disassembling non-standard dex locations.
+    const bool apktoolV3 = app->settings->getApktoolVersion().startsWith("3.");
     QStringList arguments;
     arguments << "decode" << source;
     arguments << "--output" << destination;
@@ -26,7 +29,11 @@ void Apktool::Decode::run()
     if (noDebugInfo) {
         arguments << "--no-debug-info";
     }
-    if (onlyMainClasses) {
+    if (apktoolV3) {
+        if (!onlyMainClasses) {
+            arguments << "--all-src";
+        }
+    } else if (onlyMainClasses) {
         arguments << "--only-main-classes";
     }
     if (keepBrokenResources) {
@@ -51,6 +58,8 @@ void Apktool::Build::run()
 {
     emit started();
 
+    // Apktool 3 is AAPT2-only and renamed --debug to --debuggable.
+    const bool apktoolV3 = app->settings->getApktoolVersion().startsWith("3.");
     QStringList arguments;
     arguments << "build" << source;
     arguments << "--output" << destination;
@@ -58,11 +67,11 @@ void Apktool::Build::run()
     if (!frameworks.isEmpty()) {
         arguments << "--frame-path" << frameworks;
     }
-    if (aapt1) {
+    if (aapt1 && !apktoolV3) {
         arguments << "--use-aapt1";
     }
     if (debuggable) {
-        arguments << "--debug";
+        arguments << (apktoolV3 ? "--debuggable" : "--debug");
     }
 
     auto process = new JarProcess(this);
