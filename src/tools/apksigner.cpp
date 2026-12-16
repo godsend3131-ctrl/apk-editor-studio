@@ -59,11 +59,32 @@ void Apksigner::Sign::run()
 
     auto process = new JarProcess(this);
     connect(process, &JarProcess::finished, this, [=](bool success, const QString &output) {
-        resultOutput = output;
         keystorePasswordFile->deleteLater();
         keyPasswordFile->deleteLater();
-        emit finished(success);
         process->deleteLater();
+        if (!success) {
+            resultOutput = output;
+            emit finished(false);
+            return;
+        }
+
+        // Verify the produced APK before reporting a successful signing operation.
+        auto verification = new Apksigner::Verify(target, this);
+        connect(verification, &Command::finished, this, [=](bool verified) {
+            const bool v4Required = app->settings->getApksignerPath().isEmpty();
+            const bool valid = verified && (!v4Required || verification->hasV4Scheme());
+            resultOutput = output;
+            if (valid) {
+                resultOutput += "\nSignature verification passed.";
+            } else if (verified && v4Required) {
+                resultOutput += "\nSignature verification did not confirm the expected v4 .idsig signature.";
+            } else {
+                resultOutput += "\nSignature verification failed.";
+            }
+            emit finished(valid);
+            verification->deleteLater();
+        });
+        verification->run();
     });
     process->run(getPath(), arguments);
 }
