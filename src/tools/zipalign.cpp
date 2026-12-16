@@ -57,6 +57,7 @@ void Zipalign::Align::run()
             }
         }
 
+        aligned.close();
         QFile::remove(tempApk);
         emit finished(operationSuccess);
         process->deleteLater();
