@@ -1,22 +1,26 @@
 # Project Status — APK Editor Studio
 
-**Status:** Audit in progress; no product changes or build artifacts have been validated yet.  
-**Working branch:** `agent/apktool-signing-hardening`  
-**Baseline:** branch `1.8.0`, VERSION file `1.7.2`.
+**Status:** Source changes committed to the working branch; remote CI and functional smoke tests are pending.  
+**Working branch:** agent/apktool-signing-hardening  
+**Baseline:** branch 1.8.0, project version 1.7.2.
 
-## Verified findings
-- Qt/C++11 desktop APK editing application.
-- Apktool download pinned to 2.11.0; Android Build Tools pinned to 33.0.1.
-- apksigner currently receives keystore and key passwords as process arguments.
-- Signature viewer parses v1/v2/v3, not v4.
-- zipalign deletes the source before confirming replacement succeeds.
-- Existing GitHub Actions workflow publishes prerelease assets on every push.
+## Implemented (not yet build-verified)
+- Switched the bundled Apktool download to official iBotPeaches release v3.0.3 and added SHA-256 verification.
+- Updated Android Build Tools download from 33.0.1 to 36.0.0; added archive integrity and required-file checks.
+- Added in-app Apktool update lookup through the official GitHub Releases API; verifies the official asset digest before atomically saving.
+- Added Apktool 2.x/3.x command-line compatibility for changed options (all-src, debuggable, and removal of AAPT1).
+- Moved apksigner keystore/key passwords from process arguments into short-lived owner-only temporary files.
+- Enabled v4 signing for the bundled apksigner and added v4 verification display when the matching .idsig file exists.
+- Reworked zipalign replacement to stream through QSaveFile so a failed align/replace does not delete the original APK.
+- Changed CI so normal branch pushes upload workflow artifacts rather than updating a public prerelease; version tags publish release assets.
+- Added a CI smoke test for Apktool version, zipalign, APK signing, and v4 verification.
 
-## Current priorities
-1. Complete source audit and preserve compatibility.
-2. Harden signing and APK file replacement.
-3. Update Apktool/Android tools with verified versions and compatible CLI behavior.
-4. Make CI safe for feature branches and reproducible for tagged releases.
-5. Build and test using GitHub Actions; do not claim runtime success without evidence.
+## Pending verification
+- Compile all platforms and fix any CI errors.
+- Run the new APK toolchain smoke test; the minimal APK fixture may need refinement if apksigner requires a fully valid binary manifest.
+- Verify official updater behavior against live GitHub release metadata.
+- Verify the v4 .idsig workflow and regression behavior with user-supplied signer paths.
+- Perform a full decode/edit/build/sign/verify round trip with a real APK fixture.
+- Update HANDOFF.md with exact CI run IDs, outcomes, and remaining limitations.
 
-See [HANDOFF.md](HANDOFF.md) for the full roadmap, audit details, constraints, and exact resume point.
+See HANDOFF.md for the full execution history and resume point.
