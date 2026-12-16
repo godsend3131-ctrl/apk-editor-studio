@@ -120,9 +120,26 @@ with ZipFile('build-tools.zip') as z:
     unzip(z, apksignerMember, resolvePath('../dist/all/tools/'))
     unzip(z, zipalignMember, resolvePlatformPath(), True)
     if sys.platform == 'win32':
-        pthread = buildToolsRoot + '/libwinpthread-1.dll'
-        if pthread in z.namelist():
+        pthreadMembers = [
+            name for name in z.namelist()
+            if name.startswith(buildToolsRoot + '/') and os.path.basename(name).lower() == 'libwinpthread-1.dll'
+        ]
+        for pthread in pthreadMembers:
             unzip(z, pthread, resolvePlatformPath())
+    elif sys.platform == 'linux':
+        # zipalign is dynamically linked against libc++. Keep the library beside
+        # the bundled binary so its $ORIGIN/lib64 RUNPATH works in the AppImage.
+        libcxxMembers = [
+            name for name in z.namelist()
+            if name.startswith(buildToolsRoot + '/lib64/')
+            and os.path.basename(name) in ('libc++.so', 'libc++.so.1')
+        ]
+        if not any(os.path.basename(name) == 'libc++.so' for name in libcxxMembers):
+            raise RuntimeError('Missing required Android Build Tools library: lib64/libc++.so')
+        lib64Directory = os.path.join(resolvePlatformPath(), 'lib64')
+        os.makedirs(lib64Directory, exist_ok=True)
+        for library in libcxxMembers:
+            unzip(z, library, lib64Directory, True)
 os.remove('build-tools.zip')
 
 # Download Android SDK Platform Tools (ADB).
