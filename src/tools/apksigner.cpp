@@ -3,6 +3,7 @@
 #include "base/application.h"
 #include "base/settings.h"
 #include "base/utils.h"
+#include <QDir>
 #include <QFile>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -105,10 +106,22 @@ void Apksigner::Sign::run()
         return;
     }
 
-    const QString signedPath = target + ".signed";
-    const QString signedIdsigPath = signedPath + ".idsig";
+    // Use a unique temporary path rather than a predictable sibling filename;
+    // never overwrite or delete a user-owned file such as "original.apk.signed".
+    auto signedApkFile = new QTemporaryFile(QDir::tempPath() + "/apk-editor-studio-signed-XXXXXX.apk", this);
+    signedApkFile->setAutoRemove(true);
+    if (!signedApkFile->open()) {
+        delete signedApkFile;
+        keystorePasswordFile->deleteLater();
+        keyPasswordFile->deleteLater();
+        resultOutput = "Could not create a temporary output APK.";
+        emit finished(false);
+        return;
+    }
+    const QString signedPath = signedApkFile->fileName();
+    signedApkFile->close();
     QFile::remove(signedPath);
-    QFile::remove(signedIdsigPath);
+    const QString signedIdsigPath = signedPath + ".idsig";
 
     const bool v4Required = app->settings->getApksignerPath().isEmpty();
     QStringList arguments;
@@ -131,6 +144,7 @@ void Apksigner::Sign::run()
         if (!success) {
             QFile::remove(signedPath);
             QFile::remove(signedIdsigPath);
+            signedApkFile->deleteLater();
             resultOutput = output;
             emit finished(false);
             return;
@@ -144,6 +158,7 @@ void Apksigner::Sign::run()
                 resultOutput = output + "\nSignature verification failed; the original APK was preserved.";
                 QFile::remove(signedPath);
                 QFile::remove(signedIdsigPath);
+                signedApkFile->deleteLater();
                 emit finished(false);
                 verification->deleteLater();
                 return;
@@ -187,7 +202,8 @@ void Apksigner::Sign::run()
                             QString restoreError;
                             if (hadOldIdsig) {
                                 if (!saveBytesAtomically(targetIdsigPath, oldIdsigData, restoreError)) {
-                                    fileError += "\nCould not restore the previous .idsig file: " + restoreError;
+                                    QFile::remove(targetIdsigPath);
+                                    fileError += "\nCould not restore the previous .idsig file; removed the mismatched sidecar: " + restoreError;
                                 }
                             } else {
                                 QFile::remove(targetIdsigPath);
@@ -210,6 +226,7 @@ void Apksigner::Sign::run()
             }
             QFile::remove(signedPath);
             QFile::remove(signedIdsigPath);
+            signedApkFile->deleteLater();
             emit finished(replaced);
             verification->deleteLater();
         });
