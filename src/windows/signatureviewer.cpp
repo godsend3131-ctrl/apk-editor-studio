@@ -31,6 +31,10 @@ SignatureViewer::SignatureViewer(const QString &apkPath, QWidget *parent) : QDia
     auto v3SchemeValue = new ReadOnlyCheckBox(tr("APK Signature Scheme v3"), this);
     layout->addWidget(v3SchemeValue);
 
+    //: Read more: https://source.android.com/security/apksigning/v4
+    auto v4SchemeValue = new ReadOnlyCheckBox(tr("APK Signature Scheme v4 (.idsig)"), this);
+    layout->addWidget(v4SchemeValue);
+
     auto signerTabs = new QTabWidget(this);
     layout->addWidget(signerTabs);
 
@@ -45,6 +49,7 @@ SignatureViewer::SignatureViewer(const QString &apkPath, QWidget *parent) : QDia
             v1SchemeValue->setChecked(apksigner->hasV1Scheme());
             v2SchemeValue->setChecked(apksigner->hasV2Scheme());
             v3SchemeValue->setChecked(apksigner->hasV3Scheme());
+            v4SchemeValue->setChecked(apksigner->hasV4Scheme());
             const auto signers = apksigner->signersInfo();
             for (int i = 0; i < signers.count(); ++i) {
                 auto signerTab = new QPlainTextEdit(signers.at(i), this);
