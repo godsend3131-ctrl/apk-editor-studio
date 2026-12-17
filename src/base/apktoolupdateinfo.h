@@ -2,6 +2,7 @@
 #define APKTOOLUPDATEINFO_H
 
 #include "base/iupdateinfo.h"
+#include <QNetworkAccessManager>
 
 class ApktoolUpdateInfo final : public IUpdateInfo
 {
@@ -19,6 +20,7 @@ public:
 
 private:
     QString currentVersion;
+    QNetworkAccessManager http;
 };
 
 #endif // APKTOOLUPDATEINFO_H

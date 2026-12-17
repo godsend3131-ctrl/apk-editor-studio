@@ -1,48 +1,72 @@
 name: Build
 
-on: push
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+    paths:
+      - ".github/workflows/**"
+      - "src/**"
+      - "scripts/**"
+      - "dist/**"
+      - "CMakeLists.txt"
+      - "VERSION"
+  pull_request:
+    branches:
+      - "1.8.0"
+    paths:
+      - ".github/workflows/**"
+      - "src/**"
+      - "scripts/**"
+      - "dist/**"
+      - "CMakeLists.txt"
+      - "VERSION"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
-  build-windows-msi:
-    name: Windows Build (MSI)
-    runs-on: windows-latest
+  test-apk-tools:
+    name: APK Toolchain Smoke Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            python: python
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v3
-        with:
-          version: 5.15.2
-          arch: win32_msvc2019
-          cache: true
       - name: Checkout Repo
         uses: actions/checkout@v4
-      - name: Download Tools
-        run: python scripts\download.py
-      - name: Download OpenSSL
-        run: choco install -y openssl --version=1.1.1.2100 --x86
-      - name: Build MSI Package
-        id: build
-        shell: cmd
-        run: |
-          set "QTDIR=%Qt5_DIR%"
-          set "OPENSSL=C:\Program Files (x86)\OpenSSL-Win32"
-          set PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.11\bin
-          call scripts\windows\packages\msi\build.msi.bat || exit
-          set /p VERSION=<VERSION
-          echo VERSION=%VERSION%>>%GITHUB_ENV%
-      - name: Upload Assets
-        uses: ncipollo/release-action@v1
+      - name: Set Up Java
+        uses: actions/setup-java@v4
         with:
-          artifacts: apk-editor-studio_windows_${{ env.VERSION }}.msi
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: true
-          tag: development
-          token: ${{ secrets.GITHUB_TOKEN }}
+          distribution: temurin
+          java-version: "17"
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download Tools
+        run: ${{ matrix.python }} scripts/download.py
+      - name: Verify Apktool
+        run: |
+          java -jar dist/all/tools/apktool.jar -version
+          java -jar dist/all/tools/apksigner.jar --version
+      - name: Run APK decode/build/align/sign smoke tests
+        run: ${{ matrix.python }} scripts/tests/test_apk_tools.py
+
   build-windows-zip:
     name: Windows Build (ZIP)
-    runs-on: windows-latest
+    # Keep the Qt 5.15.2/MSVC 2019 headers on a runner with the supported MSVC 14.4x STL.
+    runs-on: windows-2022
     steps:
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
@@ -65,7 +89,15 @@ jobs:
           call "scripts\windows\packages\zip\build.zip.bat" || exit
           set /p VERSION=<VERSION
           echo VERSION=%VERSION%>>%GITHUB_ENV%
-      - name: Upload Assets
+      - name: Upload Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip-${{ env.VERSION }}
+          path: apk-editor-studio_windows_${{ env.VERSION }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish Versioned Release Asset
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: ncipollo/release-action@v1
         with:
           artifacts: apk-editor-studio_windows_${{ env.VERSION }}.zip
@@ -73,67 +105,7 @@ jobs:
           allowUpdates: true
           omitName: true
           omitBody: true
-          prerelease: true
-          tag: development
+          prerelease: false
+          tag: ${{ github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
-  build-linux-appimage:
-    name: Linux Build (AppImage)
-    runs-on: ubuntu-20.04
-    steps:
-      - name: Install Dependencies
-        run: |
-          sudo add-apt-repository ppa:beineri/opt-qt-5.15.2-focal -y
-          sudo apt-get update -qq
-          sudo apt-get install qt515base qt515imageformats qt515svg qt515tools libgl1-mesa-dev libsecret-1-dev adb zipalign
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-      - name: Download Tools
-        run: python3 scripts/download.py
-      - name: Build AppImage Package
-        id: build
-        run: |
-          source /opt/qt515/bin/qt515-env.sh || true
-          scripts/linux/packages/appimage/build.appimage.sh
-          echo "VERSION=$(cat VERSION)" >> $GITHUB_ENV
-      - name: Upload Assets
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: scripts/linux/packages/appimage/apk-editor-studio_linux_${{ env.VERSION }}.AppImage
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: true
-          tag: development
-          token: ${{ secrets.GITHUB_TOKEN }}
-  build-macos:
-    name: macOS Build (APP, DMG)
-    runs-on: macos-13
-    steps:
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v3
-        with:
-          version: 5.15.2
-          cache: true
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-      - name: Download Tools
-        run: python3 scripts/download.py
-      - name: Build APP/DMG Package
-        id: build
-        run: |
-          scripts/macos/packages/app/build.app.command
-          npm i appdmg
-          scripts/macos/packages/dmg/build.dmg.command
-          echo "VERSION=$(cat VERSION)" >> $GITHUB_ENV
-      - name: Upload Assets
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: scripts/macos/packages/app/apk-editor-studio_macos_${{ env.VERSION }}.app.zip,scripts/macos/packages/dmg/apk-editor-studio_macos_${{ env.VERSION }}.dmg
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: true
-          tag: development
-          token: ${{ secrets.GITHUB_TOKEN }}
+

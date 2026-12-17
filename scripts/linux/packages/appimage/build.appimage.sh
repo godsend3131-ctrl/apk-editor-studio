@@ -13,8 +13,8 @@ cmake --install build --prefix=appdir/usr || exit
 
 # Deploy
 
-cp /usr/bin/adb appdir/usr/bin/
-cp /usr/bin/zipalign appdir/usr/bin/
+# ADB and zipalign were deployed from the verified platform-specific tool archives
+# by CMake; do not overwrite them with host distribution versions.
 
 # Package
 

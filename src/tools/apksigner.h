@@ -49,6 +49,7 @@ namespace Apksigner
         bool hasV1Scheme() const;
         bool hasV2Scheme() const;
         bool hasV3Scheme() const;
+        bool hasV4Scheme() const;
         const QStringList &signersInfo() const;
 
     private:
@@ -56,6 +57,7 @@ namespace Apksigner
         bool resultV1Scheme{false};
         bool resultV2Scheme{false};
         bool resultV3Scheme{false};
+        bool resultV4Scheme{false};
         QStringList resultSignersInfo;
     };
 
@@ -73,6 +75,5 @@ namespace Apksigner
     QString getPath();
     QString getDefaultPath();
 }
-
 
 #endif // APKSIGNER_H
