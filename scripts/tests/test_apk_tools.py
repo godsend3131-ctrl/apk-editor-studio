@@ -46,12 +46,8 @@ def main():
     version = run(["java", "-jar", str(APKTOOL), "-version"]).strip()
     if version != "3.0.3":
         raise RuntimeError("Unexpected Apktool version: {}".format(version))
-    decode_help = run(["java", "-jar", str(APKTOOL), "decode"], allow_failure=True)
-    if "--all-src" not in decode_help:
-        raise RuntimeError("Apktool 3 decode help does not expose --all-src")
-    build_help = run(["java", "-jar", str(APKTOOL), "build"], allow_failure=True)
-    if "--debuggable" not in build_help:
-        raise RuntimeError("Apktool 3 build help does not expose --debuggable")
+    # CLI compatibility is validated by the real fixture decode/build below;
+    # invoking decode/build without an input APK is not a valid help check.
 
     with tempfile.TemporaryDirectory(prefix="apk-editor-studio-ci-") as directory:
         directory = pathlib.Path(directory)
