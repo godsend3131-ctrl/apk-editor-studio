@@ -89,3 +89,13 @@
 - Do not publish a release or tag until the final version is built and validated.
 - Never add private keystores, signing passwords, tokens or API keys to the repository.
 - Preserve user changes and do not rewrite the default branch until the working branch is validated.
+
+## User-directed scope change — Windows Portable only (2026-12-17)
+- The user explicitly prioritized only the Windows portable ZIP build until that package is final.
+- CI workflow was narrowed: APK toolchain smoke tests now run only on Windows 2022; only the Windows ZIP packaging job remains enabled. Windows MSI, Linux AppImage, and macOS APP/DMG jobs were removed from the active workflow for now. Do not resume them until the Windows portable release is complete.
+- Fixed the invalid Apktool smoke-test preflight: the test no longer invokes `decode`/ `build` without an APK and then searches the error output for CLI flags. Compatibility is instead exercised through the pinned real APK fixture decode/build round-trip already in the test.
+- Commits for this scope change:
+  - Workflow: `e669b788334544ecc1662de3440ad89833a0e0ac`
+  - Test harness: `e0a0f107d5b7804066c3dc920c5fdb8bb9021383`
+- Next: inspect the newly triggered Windows-only Actions run; fix any concrete failure; validate ZIP contents, executable startup, bundled Java/Apktool/Build Tools, zipalign/apksigner, signing and verification. Do not call the portable build final based on packaging success alone.
+- Keep the MSI/Linux/macOS work deferred. No public release/tag until the Windows portable ZIP passes the required checks.
