@@ -7,14 +7,14 @@
 - Working branch: agent/apktool-signing-hardening
 - Baseline VERSION file: 1.7.2
 - Draft PR: https://github.com/godsend3131-ctrl/apk-editor-studio/pull/1
-- Current head commit: c33c4be4f218a78afeb298ff8b3faa9b86ebe9ac
+- Current validated PR workflow head: 4fa8f2c004fe50ddcbd75dec1a0c1dba0306389b (run #60); latest HANDOFF edit is committed separately.
 - Goal: maintain APK Editor Studio, update official Apktool, harden APK signing and verification, fix defects, and produce verifiable platform builds.
 
 ## Current state
 - Public GPL-3.0 C++/Qt application using CMake.
 - Connected owner account has admin and push permission.
 - No local checkout, Qt SDK, compiler or GUI runtime is available in this session; use GitHub Actions for builds and record that limitation.
-- No successful C++ build, package, installation test or full APK round-trip has been confirmed.
+- GitHub Actions run #60 (PR #1) completed: Windows MSI, Windows ZIP, Linux AppImage, and macOS APP/DMG build jobs all succeeded. The three-platform APK toolchain smoke-test jobs failed at the same incorrect Apktool CLI-help assertion. No installation test or full APK round-trip has been confirmed.
 - Source changes are on a dedicated branch and collected in a draft PR. The default branch has not been modified.
 
 ## Roadmap
@@ -57,14 +57,18 @@
 - No real apksigner, zipalign, Apktool decode/build, C++ compile or GUI runtime test has yet passed.
 
 ## CI history and current blocker
-- Workflow run #4 and run #15 encountered HTTP 404 when the downloader used the incorrect Build Tools 36.0.0 URL pattern. Apktool itself downloaded and passed its SHA-256 check in the toolchain job before the Build Tools URL failed.
-- The downloader has since been corrected to Build Tools 37.0.0 with the official archive names and checksums.
-- Latest current-branch workflow runs:
-  - #39 push run: queued.
-  - #40 pull_request run for PR #1: queued.
-- Earlier push commits created a backlog of queued runs. The available GitHub connection can inspect runs and logs but does not expose a cancel-workflow-run action, so the stale queued runs cannot be cleared from this session.
-- The PR run #40 is the run to keep. Stale queued runs #1–27 and the redundant push run #39 should be cancelled in the GitHub Actions UI to free the queue. Runs #28–38 have already been cancelled or superseded.
-- No development release was found at the last check. The updated workflow restricts release publishing to version tags.
+- Earlier workflow runs #4 and #15 encountered HTTP 404 from an incorrect Build Tools 36.0.0 archive URL. The downloader was corrected to official Build Tools 37.0.0 archive names and checksums.
+- Latest inspected PR workflow: run #60, created 2026-12-16, head `4fa8f2c004fe50ddcbd75dec1a0c1dba0306389b`.
+- Run #60 results:
+  - Windows MSI build: success.
+  - Windows ZIP build: success.
+  - Linux AppImage build: success.
+  - macOS APP/DMG build: success.
+  - Ubuntu, Windows 2022 and Intel macOS APK toolchain smoke tests: failure.
+- All three smoke tests stop at the same test-harness assertion: the test runs `apktool.jar decode` with no APK and then expects the output to contain `--all-src`. Apktool correctly reports that no input APK was specified. This does not yet prove the decode/build flags are incompatible; the test must be corrected to inspect proper help output or exercise a real APK fixture.
+- Run URL: https://github.com/godsend3131-ctrl/apk-editor-studio/actions/runs/49788968819
+- Platform build artifacts are available from run #60, but are not yet considered release-ready because the toolchain tests failed and no install/runtime or full APK round-trip has passed.
+- The workflow restricts public release publishing to version tags; no release should be published yet.
 
 ## Known issues / risks
 - CI has not yet validated the updated Build Tools 37.0.0 downloader or compiled C++ changes.
@@ -75,9 +79,9 @@
 - Project VERSION remains 1.7.2 while the working branch is named 1.8.0; decide the release version only after successful CI and regression testing.
 
 ## Exact next action
-1. Cancel stale queued Actions runs #1–27 and redundant push run #39 in the GitHub Actions UI, leaving PR run #40 queued.
-2. Resume and inspect run #40. Fix the first concrete downloader, smoke-test, compiler, linker or packaging failure.
-3. Get Windows MSI/ZIP, Linux AppImage and macOS APP/DMG jobs to pass.
+1. Fix the smoke-test harness so Apktool 3 CLI compatibility is checked using supported help syntax or a real APK fixture, not by running decode with no input.
+2. Re-run the toolchain smoke tests on Ubuntu, Windows 2022 and Intel macOS; inspect and fix the next concrete failure.
+3. Confirm the four successful platform packages from run #60 are valid artifacts and test installation/startup where runner support permits.
 4. Test official in-app Apktool update, password-safe key creation/alias listing, sign+verify, v4 sidecar handling, failure-safe zipalign, and a real APK decode → edit → build → align → sign → verify round-trip.
 5. Decide the release version, finalize changelog/docs, and only then publish a version-tag release.
 
