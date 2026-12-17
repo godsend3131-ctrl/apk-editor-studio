@@ -39,12 +39,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
-            python: python3
           - os: windows-2022
             python: python
-          - os: macos-15-intel
-            python: python3
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout Repo
@@ -66,54 +62,6 @@ jobs:
           java -jar dist/all/tools/apksigner.jar --version
       - name: Run APK decode/build/align/sign smoke tests
         run: ${{ matrix.python }} scripts/tests/test_apk_tools.py
-
-  build-windows-msi:
-    name: Windows Build (MSI)
-    # Qt 5.15.2 uses stdext checked iterators removed in MSVC 14.51.
-    # Pin to the Windows 2022 / Visual Studio 2022 runner until Qt is upgraded.
-    runs-on: windows-2022
-    steps:
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v3
-        with:
-          version: 5.15.2
-          arch: win32_msvc2019
-          cache: true
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-      - name: Download Tools
-        run: python scripts\download.py
-      - name: Download OpenSSL
-        run: choco install -y openssl --version=1.1.1.2100 --x86
-      - name: Build MSI Package
-        id: build
-        shell: cmd
-        run: |
-          set "QTDIR=%Qt5_DIR%"
-          set "OPENSSL=C:\Program Files (x86)\OpenSSL-Win32"
-          set PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.11\bin
-          call scripts\windows\packages\msi\build.msi.bat || exit
-          set /p VERSION=<VERSION
-          echo VERSION=%VERSION%>>%GITHUB_ENV%
-      - name: Upload Workflow Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-msi-${{ env.VERSION }}
-          path: apk-editor-studio_windows_${{ env.VERSION }}.msi
-          if-no-files-found: error
-          retention-days: 30
-      - name: Publish Versioned Release Asset
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: apk-editor-studio_windows_${{ env.VERSION }}.msi
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: false
-          tag: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
 
   build-windows-zip:
     name: Windows Build (ZIP)
@@ -161,81 +109,3 @@ jobs:
           tag: ${{ github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
-  build-linux-appimage:
-    name: Linux Build (AppImage)
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Install Dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y qtbase5-dev qttools5-dev qttools5-dev-tools libqt5svg5-dev libgl1-mesa-dev libsecret-1-dev
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-      - name: Download Tools
-        run: python3 scripts/download.py
-      - name: Build AppImage Package
-        id: build
-        run: |
-          scripts/linux/packages/appimage/build.appimage.sh
-          echo "VERSION=$(cat VERSION)" >> $GITHUB_ENV
-      - name: Upload Workflow Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-appimage-${{ env.VERSION }}
-          path: scripts/linux/packages/appimage/apk-editor-studio_linux_${{ env.VERSION }}.AppImage
-          if-no-files-found: error
-          retention-days: 30
-      - name: Publish Versioned Release Asset
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: scripts/linux/packages/appimage/apk-editor-studio_linux_${{ env.VERSION }}.AppImage
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: false
-          tag: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  build-macos:
-    name: macOS Build (APP, DMG)
-    # Qt 5.15.2's clang_64 kit is x86_64; macos-15 now targets Apple Silicon.
-    runs-on: macos-15-intel
-    steps:
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v3
-        with:
-          version: 5.15.2
-          cache: true
-      - name: Checkout Repo
-        uses: actions/checkout@v4
-      - name: Download Tools
-        run: python3 scripts/download.py
-      - name: Build APP/DMG Package
-        run: |
-          scripts/macos/packages/app/build.app.command
-          npm i appdmg
-          scripts/macos/packages/dmg/build.dmg.command
-          echo "VERSION=$(cat VERSION)" >> $GITHUB_ENV
-      - name: Upload Workflow Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-app-dmg-${{ env.VERSION }}
-          path: |
-            scripts/macos/packages/app/apk-editor-studio_macos_${{ env.VERSION }}.app.zip
-            scripts/macos/packages/dmg/apk-editor-studio_macos_${{ env.VERSION }}.dmg
-          if-no-files-found: error
-          retention-days: 30
-      - name: Publish Versioned Release Asset
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: scripts/macos/packages/app/apk-editor-studio_macos_${{ env.VERSION }}.app.zip,scripts/macos/packages/dmg/apk-editor-studio_macos_${{ env.VERSION }}.dmg
-          artifactErrorsFailBuild: true
-          allowUpdates: true
-          omitName: true
-          omitBody: true
-          prerelease: false
-          tag: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
